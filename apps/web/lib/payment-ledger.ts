@@ -12,7 +12,7 @@ export async function refreshLedger(
   save: (id: number, snapshot: PaymentTransaction) => Promise<unknown>,
   now = Date.now(),
 ) {
-  const stale = rows.filter(r => r.purchaseIntent && r.transactionSnapshot?.status !== 'REFUNDED'
+  const stale = rows.filter(r => (r.purchaseIntent || r.paymentReference?.startsWith('alipay:')) && r.transactionSnapshot?.status !== 'REFUNDED'
     && !(r.transactionSnapshot && now - Date.parse(r.transactionSnapshot.fetchedAt) < MIN_REFRESH_MS));
   const failures: number[] = [];
   for (const row of stale.slice(0, 20)) {
@@ -23,13 +23,13 @@ export async function refreshLedger(
 
 export type LedgerRow = {
   id: number; companyId: number; companyName: string; amountCny: number; createdAt: string; entryStatus: string;
-  source: 'opcpay' | 'legacy'; payment: PaymentTransaction | null; refund: Row['refund'];
+  source: 'opcpay' | 'alipay' | 'legacy'; payment: PaymentTransaction | null; refund: Row['refund'];
 };
 
 export function toLedger(rows: Row[]): LedgerRow[] {
   return rows.map(r => ({
     id: r.id, companyId: r.companyId, companyName: r.companyName, amountCny: r.amountCny, createdAt: r.createdAt, entryStatus: r.status,
-    source: r.purchaseIntent ? 'opcpay' : 'legacy', payment: r.transactionSnapshot ?? null, refund: r.refund ?? null,
+    source: r.paymentReference?.startsWith('alipay:') ? 'alipay' : r.purchaseIntent ? 'opcpay' : 'legacy', payment: r.transactionSnapshot ?? null, refund: r.refund ?? null,
   }));
 }
 

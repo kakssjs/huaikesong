@@ -1,7 +1,9 @@
+import { directMembership, alipayCompanyCheckout, alipayCompanyAccess } from './alipay-membership';
 import { getUser, setUserVerified, setCompanyMembership, getOrCreateOnlinePayment, observeOnlinePayments, expireOnlinePayment } from '@i-renovation/shared';
 import { payRequest, entitlement, basicSku, purchaseLinks, membershipIdentity, membershipReturnUrl } from './opcpay';
 
 export async function refreshCompanyMembership(companyId: number) {
+  if (directMembership()) return alipayCompanyAccess(companyId);
   const company = await getUser(companyId);
   if (!company || company.role !== 'company') throw new Error('仅企业装修队可购买会员');
   if (company.demo === 1) return { active: true, expiresAt: company.membershipExpiresAt, demo: true };
@@ -21,6 +23,7 @@ export async function refreshCompanyMembership(companyId: number) {
 }
 
 export async function companyCheckout(companyId: number) {
+  if (directMembership()) return alipayCompanyCheckout(companyId);
   if ((await getUser(companyId))?.demo === 1) throw new Error('演示账号不支持真实付款');
   const callbackUrl = membershipReturnUrl();
   const capabilities = await payRequest('/capabilities');

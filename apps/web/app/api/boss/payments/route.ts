@@ -1,7 +1,9 @@
+import { directMembership, isAlipayMembership, refundAlipayMembership } from '@/lib/alipay-membership';
 import { NextResponse } from 'next/server';
 import { decidePaymentRefund, listMembershipPayments, PaymentRefundError, recordPaymentTransaction } from '@i-renovation/shared';
 import { requireSession } from '@/lib/auth';
-import { payRequest, fetchTransaction } from '@/lib/opcpay';
+import { payRequest } from '@/lib/opcpay';
+import { fetchTransaction } from '@/lib/payment-transactions';
 import { refreshLedger, summarizeLedger, toLedger } from '@/lib/payment-ledger';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -15,7 +17,7 @@ export async function GET(req: Request) {
     const rows = toLedger(await listMembershipPayments());
     let provider: { refund: boolean; bills: boolean; transactionList: boolean; transactionQuery: boolean } | null = null;
     try {
-      const c = (await payRequest('/capabilities')).capabilities ?? {};
+      const c = directMembership() ? { refund: true, bills: true, transaction_query: true, transaction_list: false } : (await payRequest('/capabilities')).capabilities ?? {};
       provider = { refund: c.refund === true, bills: c.bills === true, transactionList: c.transaction_list === true, transactionQuery: c.transaction_query === true };
     } catch { /* 能力查询失败时不猜测，界面显示“未能确认” */ }
     return NextResponse.json({ rows, summary: summarizeLedger(rows), provider, refreshFailed: failed }, { headers: noStore });
@@ -34,7 +36,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: '参数不完整' }, { status: 400 });
   }
   try {
-    const row = await decidePaymentRefund(body.paymentId as number, body.action as 'approve' | 'reject', body.note);
+    const existing = (await listMembershipPayments()).find(r => r.id === body.paymentId);
+    const row = body.action === 'approve' && existing && isAlipayMembership(existing) && existing.refund?.status === 'approved'
+      ? existing : await decidePaymentRefund(body.paymentId as number, body.action as 'approve' | 'reject', body.note);
+    if (body.action === 'approve' && isAlipayMembership(row)) await refundAlipayMembership(row);
     return NextResponse.json({ ok: true, refund: row.refund }, { headers: noStore });
   } catch (error) {
     if (error instanceof PaymentRefundError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });

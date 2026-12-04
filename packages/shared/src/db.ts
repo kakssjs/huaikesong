@@ -233,6 +233,10 @@ export const membershipPayments = pgTable('membership_payments', {
   paidAt: text('paid_at'),
 });
 
+export const alipayOperations = pgTable('alipay_operations', {
+  id: text('id').primaryKey(), payload: jsonb('payload').$type<{ kind: 'fund' | 'refund'; amountCents: number; originalId?: string; contractId: string }>().notNull(),
+});
+
 /** 公开市场参考价（来源见 price.ts 的 PRICE_REFERENCES）：每条带来源链接、发布日期和采集日期 */
 export const priceReferences = pgTable('price_references', {
   id: text('id').primaryKey(),
@@ -373,6 +377,7 @@ ALTER TABLE membership_payments ADD COLUMN IF NOT EXISTS period_months integer D
 ALTER TABLE membership_payments ADD COLUMN IF NOT EXISTS purchase_intent jsonb;
 ALTER TABLE membership_payments ADD COLUMN IF NOT EXISTS transaction_snapshot jsonb;
 ALTER TABLE membership_payments ADD COLUMN IF NOT EXISTS refund jsonb;
+CREATE TABLE IF NOT EXISTS alipay_operations (id TEXT PRIMARY KEY, payload JSONB NOT NULL);
 CREATE TABLE IF NOT EXISTS price_references (
   id text PRIMARY KEY, city text NOT NULL, category text NOT NULL, item text NOT NULL, unit text NOT NULL,
   low double precision NOT NULL, high double precision NOT NULL, note text NOT NULL DEFAULT '',
@@ -1127,4 +1132,59 @@ export async function listPriceReferences(city?: string): Promise<PriceReference
     ? await db.select().from(priceReferences).where(inArray(priceReferences.city, [city, '全国'])).orderBy(asc(priceReferences.id))
     : await db.select().from(priceReferences).orderBy(asc(priceReferences.id));
   return rows as PriceReference[];
+}
+
+/** Direct Alipay orders have their own identity; legacy OPC purchases remain readable. */
+export async function createAlipayMembership(companyId: number) {
+  const db = await getDb();
+  return db.transaction(async tx => {
+    const rows = await tx.select().from(membershipPayments).where(eq(membershipPayments.companyId, companyId));
+    const pending = rows.find(r => r.paymentReference?.startsWith('alipay:') && r.status === 'pending');
+    if (pending) return pending;
+    const [company] = await tx.select().from(users).where(eq(users.id, companyId));
+    if (!company || company.role !== 'company' || company.demo === 1) throw new Error('仅真实企业账号可购买会员');
+    const baseline = rows.find(r => r.paymentReference?.startsWith('alipay:'))?.paymentReference || 'alipay:' + (company.membershipExpiresAt || '');
+    const [row] = await tx.insert(membershipPayments).values({ companyId, companyName: company.companyName || company.name,
+      tier: 'basic', billingCycle: 'monthly', periodMonths: 1, amountCny: 39, status: 'pending', createdAt: now(), paymentReference: baseline }).returning();
+    return row;
+  });
+}
+
+export async function applyAlipayMembership(id: number, snapshot: PaymentTransaction) {
+  const db = await getDb();
+  return db.transaction(async tx => {
+    const [row] = await tx.select().from(membershipPayments).where(eq(membershipPayments.id, id));
+    if (!row?.paymentReference?.startsWith('alipay:')) throw new Error('支付宝会员订单不存在');
+    if (row.status === 'refunded') return;
+    const at = now();
+    await tx.update(membershipPayments).set({ transactionSnapshot: snapshot,
+      ...(snapshot.status === 'PAID' ? { status: 'paid', paidAt: row.paidAt || at } : {}),
+      ...(snapshot.status === 'REFUNDED' ? { status: 'refunded', refund: { status: 'refunded', reason: row.refund?.reason || '支付宝确认退款',
+        requestedAt: row.refund?.requestedAt || at, confirmedAt: at,
+        history: [...(row.refund?.history || []), { at, actor: 'provider' as const, action: 'refunded' }] } } : {})
+    }).where(eq(membershipPayments.id, id));
+    const rows = await tx.select().from(membershipPayments).where(eq(membershipPayments.companyId, row.companyId)).orderBy(asc(membershipPayments.id));
+    const direct = rows.filter(r => r.paymentReference?.startsWith('alipay:'));
+    let expiry = Date.parse(direct[0]?.paymentReference?.slice(7) || '') || 0;
+    for (const r of direct.filter(r => r.status === 'paid')) {
+      const d = new Date(Math.max(expiry, Date.parse(r.paidAt!)));
+      const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+      const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      d.setUTCDate(Math.min(day, last)); expiry = d.getTime();
+    }
+    await tx.update(users).set({ membershipTier: 'basic', membershipStatus: expiry > Date.now() ? 'active' : 'pending_payment',
+      membershipExpiresAt: expiry ? new Date(expiry).toISOString() : '', monthlyLeadQuota: 30 }).where(eq(users.id, row.companyId));
+  });
+}
+
+export async function saveAlipayOperation(id: string, payload: typeof alipayOperations.$inferInsert.payload) {
+  const db = await getDb();
+  await db.insert(alipayOperations).values({ id, payload }).onConflictDoNothing();
+  const [row] = await db.select().from(alipayOperations).where(eq(alipayOperations.id, id));
+  if (row.payload.kind !== payload.kind || row.payload.amountCents !== payload.amountCents || row.payload.originalId !== payload.originalId || row.payload.contractId !== payload.contractId) throw new Error('支付宝幂等单号参数冲突');
+  return row.payload;
+}
+export async function getAlipayOperation(id: string) {
+  const db = await getDb();
+  return (await db.select().from(alipayOperations).where(eq(alipayOperations.id, id)))[0]?.payload;
 }

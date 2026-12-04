@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { listMembershipPayments, PaymentRefundError, recordPaymentTransaction, requestPaymentRefund, withdrawPaymentRefund } from '@i-renovation/shared';
 import { requireSession } from '@/lib/auth';
-import { fetchTransaction } from '@/lib/opcpay';
+import { fetchTransaction } from '@/lib/payment-transactions';
 import { refreshLedger, summarizeLedger, toLedger } from '@/lib/payment-ledger';
 
 const noStore = { 'Cache-Control': 'no-store' };

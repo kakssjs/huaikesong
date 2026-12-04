@@ -4,6 +4,7 @@ dist/
 *.tsbuildinfo
 .env
 .env.local
+.env.alipay-sandbox.local
 uploads/
 
 # local database (accounts, projects) and build folders: never publish

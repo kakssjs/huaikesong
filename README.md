@@ -1,18 +1,6 @@
-# 予舍 · AI 装修智能体协作平台
+# I Renovation · Monorepo
 
-上传一张户型图，六位 AI 数字员工接力完成户型识别、二维施工图、同源 3D 模型、材料清单报价与工期，并做质检。业主确认后发布到接单市场，装修队投标，系统按真实报价、工期和资质匹配；业主选定后在线沟通、签约、分期履约。AI 只提供建议和草稿，确认、签署与付款都由人完成。
-
-## 核心功能
-
-- **户型到方案**：上传或手绘户型图，识别房间和门窗，生成二维图和可拖拽环绕的 3D 模型，并给出报价、工期和各房间效果图。
-- **质检**：检查布局、报价合计和图片完整性；布局不合格会回退重做，超限后升级给老板裁决。
-- **装修队匹配**：只按装修队的真实投标和资质档案排序，没有投标就不出匹配结果。
-- **沟通与合同**：选定装修队后开放私聊；合同支持三方签署、阶段验收和分期结算，分演示与真实两种模式。
-- **三类角色**：业主端、装修队端（`/contractor`）、老板控制台（`/boss`）。老板可一键创建临时演示装修队，体验竞标、匹配和沟通。
-
-技术栈：Next.js 15、TypeScript、npm workspaces、PGlite + Drizzle、DeepSeek（识别与文字）、Agnes（效果图）。需要 Node.js 24，启动方法见[快速开始](#快速开始)。
-
-> 边界：本仓库没有接入真实的电子签署或资金服务商，真实合同需要部署方自行接入，详见 [V2使用与部署说明](docs/V2使用与部署说明.md)。
+予舍 AI 装修设计与履约协同平台。
 
 ## 一体化项目工作台（2026-11-15）
 
@@ -36,7 +24,7 @@
 
 最新验证（2026-11-15）：**142 项自动测试（含新增合同服务层测试）、类型检查、Web/Worker 构建通过；主链与任务恢复 32 项、注册与交付 40 次、聊天 34 次、演示合同 71 次、服务商合同 32 项隔离检查通过**。本轮修复登录后页面不更新、匹配评分金额单位错误及两处投标报价单位遗漏。完整范围与限制见 [验收记录](docs/最新仓库验收记录.md)。这些检查使用合成数据与测试服务商，不证明真实模型或真实签署资金服务已验收。
 
-本轮代码与开发文档同批同步。真实模型预演（仅 1 张真实户型图）、合同签署后环节的浏览器验收、严格并发版本一致性与新压缩包仍待完成，不代表已完成最终赛场验收。
+本轮代码与开发文档同批同步，旧 V3 源码包不含新增内容。新版本地预览为 `http://127.0.0.1:3303/opc`（仅本机）；真实模型预演（仅 1 张真实户型图）、合同签署后环节的浏览器验收、严格并发版本一致性与新压缩包仍待完成，不代表已完成最终赛场验收。
 
 ## 业主与装修公司沟通
 
@@ -100,7 +88,7 @@ NODE_ENV=production npm run start -w apps/web -- -H 127.0.0.1 -p 3200
 
 线上由 systemd 管理，前端需要 HTTPS 才能使用安全登录 Cookie。`IRENO_PGLITE_DIR` 和 `IRENO_UPLOAD_DIR` 应指向绝对路径并备份；不要在多个服务进程中打开同一个 PGlite 目录。大模型（默认 DeepSeek，由 `LLM_API_KEY` 等环境变量配置）负责识别，Agnes 负责图像，支付凭证只给服务端读取。邮箱未启用时手机号密码登录仍可使用。
 
-`npm test` 使用临时数据库并在结束后清理。`scripts/acceptance.mjs`、`scripts/media-acceptance.mjs` 和 `scripts/browser-acceptance.cjs` 是本次隔离验收工具，不能直接对生产数据运行。`browser-acceptance.cjs` 自带隔离数据库和服务：`npm run build` 后运行 `node scripts/browser-acceptance.cjs --isolated-demo`，可用 `PLAYWRIGHT_CORE_PATH`、`CHROME_PATH`、`BROWSER_ACCEPTANCE_OUT` 指定 Playwright、Chrome 和输出目录；`acceptance.mjs` 与 `media-acceptance.mjs` 写死了服务器上的 `/opt/irenovation-remediation` 目录，换环境前需先改路径。`scripts/chain-acceptance.cjs` 同样自带隔离环境，用合成账号走“确认、发布、公司准入、投标、匹配、选定、合同工作台”这条主链并检查公司端、老板端、业主端页面：`npm run build` 后运行 `node scripts/chain-acceptance.cjs --isolated-demo`（端口 3323，可用 `CHAIN_ACCEPTANCE_OUT` 指定输出目录）。正向企业会员测试的模拟权益仅由验收服务通过 `node --require scripts/test-payments.cjs` 预加载，它只把支付服务的权益查询换成固定结果；生产服务禁止加载它。
+`npm test` 使用临时数据库并在结束后清理。`scripts/acceptance.mjs`、`scripts/media-acceptance.mjs` 和 `scripts/browser-acceptance.cjs` 是本次隔离验收工具，不能直接对生产数据运行。`browser-acceptance.cjs` 自带隔离数据库和服务：`npm run build` 后运行 `node scripts/browser-acceptance.cjs --isolated-demo`，可用 `PLAYWRIGHT_CORE_PATH`、`CHROME_PATH`、`BROWSER_ACCEPTANCE_OUT` 指定 Playwright、Chrome 和输出目录；`acceptance.mjs` 与 `media-acceptance.mjs` 仍引用旧部署路径，不能直接使用。`scripts/chain-acceptance.cjs` 同样自带隔离环境，用合成账号走“确认、发布、公司准入、投标、匹配、选定、合同工作台”这条主链并检查公司端、老板端、业主端页面：`npm run build` 后运行 `node scripts/chain-acceptance.cjs --isolated-demo`（端口 3323，可用 `CHAIN_ACCEPTANCE_OUT` 指定输出目录）。正向企业会员测试的模拟权益仅由验收服务通过 `node --require scripts/test-payments.cjs` 预加载，它只把支付服务的权益查询换成固定结果；生产服务禁止加载它。
 
 ## 已实现
 
@@ -121,28 +109,19 @@ NODE_ENV=production npm run start -w apps/web -- -H 127.0.0.1 -p 3200
 - [x] **QA 质检实现（小检）**：布局规则（墙/门洞/ForgeFloor 告警）+ 报价核对（明细合计=总价、与确定性基准偏离≤30%，超差按红线升级老板）+ 图片完整性（缺失降级不阻塞）；几何不过回退设计智能体 ≤2 轮，超限升级（匹配质检由匹配智能体在投标后单独把关）
 - [x] **我的项目删除**：业主工作台/项目页两级确认删除，级联清理任务/结果/订单/投标/合同 + 户型图文件
 
-## 完成情况与未完成项
+## 待实现（对照方案 §8）
 
-### 已完成
-
+- [ ] 生产切换阿里云 RDS（现为 PGlite，切换只改 `db.ts` 一行）
+- [ ] OSS 上传（大模型视觉识别已接入户型识别链路，QA 质检已实现）
 - [x] 装修队入驻费、规模分级、会员套餐和客户资源匹配（详见 `MEMBERSHIP.md`）
 - [x] 家具与智能家居商城：小米官方产品目录、分类搜索、选购清单与官方购买入口（详见 `MARKETPLACE.md`）
 - [x] 3D 模型模块：户型同源重建、自动家具摆放、门窗/玻璃、材质库、自动漫游、GLB/Blender Cycles/Pascal Editor 导出（详见 `3D-MODULE.md`）
-- [x] 户型识别（大模型视觉）与 QA 质检，均已接入主链
-- [x] 业主与装修队私聊、合同 V2（三方签署、分期结算、退款、对账）、会员付款与账单
-- [x] 临时演示装修队与 DeepSeek 报价草稿（2026-11-16）：老板后台一键创建与清理，演示数据与真实数据互相隔离
 
-### 未完成
 
-- [ ] 生产数据库切换：现在是进程内的 PGlite，只能由单个服务进程打开。换成阿里云 RDS 等外置 PostgreSQL 时，除了 `packages/shared/src/db.ts`，还要改 `workflow-db.ts` 里依赖单进程的事务和并发控制，并重新验收。
-- [ ] OSS 上传：户型图目前保存在服务器本机目录（`IRENO_UPLOAD_DIR`），没有接入对象存储，也没有多机共享。
-- [ ] 真实电子签署和资金服务商：仓库只有适配器接口和测试替身，没有接入任何一家，见 [V2使用与部署说明](docs/V2使用与部署说明.md)。
-- [ ] 外部任务队列：`apps/worker` 只是 BullMQ 骨架，线上用的是 `apps/web` 内置的串行 Runner。
-- [ ] 需求变更单、变更影响分析、按影响自动重跑岗位、成果版本差异。
-- [ ] 真实设备与弱网验收、5～10 个真实户型的耗时和成本记录，以及商业验证，见 [开发进度](docs/开发进度.md) 第 7 节。目前只有一份缩减版的 token 消耗截图与 ROI 测算，见 [单位经济账单](docs/单位经济账单.md)。
 
-## 一次历史验收记录（2026-11-14）
 
-这是对仓库 4f363e7 的一次独立验收，不是当前版本的测试结果（当前版本见上文“当前开发状态”）：86项自动测试、类型检查、干净生产构建通过。聊天与试运行在1440/390两个视口通过双账号收发、已读、草稿刷新、断网与回包中断重试、延迟翻页和下载；原主链与角色页面复查通过。修复Worker构建引用顺序和手机顶栏高度，未改变朋友负责的签署/资金规则。详情与未覆盖项见 [最新仓库验收记录](docs/最新仓库验收记录.md)。
+## 最新合并版验收（2026-11-14）
+
+针对仓库4f363e7的独立验收：86项自动测试、类型检查、干净生产构建通过。聊天与试运行在1440/390两个视口通过双账号收发、已读、草稿刷新、断网与回包中断重试、延迟翻页和下载；原主链与角色页面复查通过。修复Worker构建引用顺序和手机顶栏高度，未改变朋友负责的签署/资金规则。详情与未覆盖项见 [最新仓库验收记录](docs/最新仓库验收记录.md)。
 
 聊天浏览器验收：构建后运行 `node scripts/chat-http-smoke.cjs --isolated-demo --browser`；通过 `PLAYWRIGHT_CORE_PATH` 指定 playwright-core 目录，通过 `CHROME_PATH` 指定 Chrome。可不带 `--browser` 仅执行HTTP检查。

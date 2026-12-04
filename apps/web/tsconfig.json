@@ -43,9 +43,10 @@
     ".next-v3h/types/**/*.ts",
     ".next-v3i/types/**/*.ts",
     ".next-v3j/types/**/*.ts",
+    ".next-v3k/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-v3k/types/**/*.ts"
+    ".next-opcpay.new/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
